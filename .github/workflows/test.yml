@@ -63,6 +63,8 @@ env:
   # The one variable that separates the arms. On baseline, action-checkout skips
   # its Set up Chalk step entirely.
   CHALK_ON: ${{ inputs.leg == 'instrumented' }}
+  # Report to CrashOverride's test environment, never prod (setup-chalk-action reads this).
+  __CHALK_TESTING__: "1"
 
 jobs:
   test:
@@ -106,7 +108,8 @@ jobs:
         set -uo pipefail
         root="${CURIOSITY_ROOT:-}"
         home="${CURIOSITY_HOME:-/mnt/curiosity}"
-        obs="${home}/observables"
+        # curiosity >= 0.1.0 writes to a per-run CURIOSITY_ROOT; older builds only had CURIOSITY_HOME.
+        obs="${root:-${home}}/observables"
         fail=0
 
         echo "::group::curiosity layout"
