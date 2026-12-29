@@ -4,9 +4,8 @@ name: Code Test
 #   1. workflow_dispatch with a `leg` input, so racecar can trigger a run and
 #      choose baseline vs instrumented. Upstream only fires on push/PR with a
 #      paths filter, which racecar cannot drive.
-#   2. actions/checkout -> crashappsec/action-checkout, which wraps checkout and
-#      setup-chalk-action together. `chalk:` is the single variable separating
-#      the two arms, and `profile:` selects the observables profile.
+#   2. crashappsec/setup-chalk-action@dev after checkout, on the instrumented
+#      arm only. `profile:` selects the chalk and curiosity builds.
 #   3. permissions: id-token: write for the action's OIDC connect. Declaring the
 #      block zeroes every unlisted scope, so the upstream scopes are restated.
 #   4. A fail-closed assertion on the instrumented arm.
@@ -60,7 +59,7 @@ permissions:
   id-token: write
 
 env:
-  # The one variable that separates the arms. On baseline, action-checkout skips
+  # The one variable that separates the arms. On baseline, the job skips
   # its Set up Chalk step entirely.
   CHALK_ON: ${{ inputs.leg == 'instrumented' }}
   # Report to CrashOverride's test environment, never prod (setup-chalk-action reads this).
@@ -71,16 +70,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout
-      uses: crashappsec/action-checkout@e9ff46a65f6403d9d88b87d248c3dfa41550ec75
+      uses: actions/checkout@v4
+    - name: Set up Chalk
+      if: env.CHALK_ON == 'true'
+      uses: crashappsec/setup-chalk-action@dev
       with:
-        chalk: ${{ env.CHALK_ON }}
+        connect: true
         profile: ${{ inputs.profile || 'curiosity-tests-racecar' }}
-        # Default is best-effort; a silently-uninstrumented run is a corrupt data
-        # point rather than a degraded one, so fail closed.
+        # A silently uninstrumented run is a corrupt data point, so fail closed.
         observables_continue_on_error: false
-        # Upstream used actions/checkout, which does not fetch LFS. Keep the tree
-        # identical to what upstream CI builds.
-        lfs: false
 
     # Assert on the host-server socket, NOT on LD_PRELOAD: co-monitor's loader
     # clears LD_PRELOAD once it has injected, so an empty LD_PRELOAD is what
